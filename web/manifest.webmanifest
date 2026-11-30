@@ -1,11 +1,11 @@
 {
-  "name": "ひとことタスク",
-  "short_name": "タスク",
+  "name": "MyTask",
+  "short_name": "MyTask",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F4F5F8",
-  "theme_color": "#F4F5F8",
+  "background_color": "#0F1218",
+  "theme_color": "#0F1218",
   "lang": "ja",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

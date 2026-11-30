@@ -3,13 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ひとことタスク</title>
+<title>MyTask</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="タスク">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#F4F5F8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1218" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="MyTask">
+<script>
+/* 表示テーマ（dark / light / auto）を描画前に決める。初期値はダーク */
+(function () {
+  var t = "dark";
+  try { t = localStorage.getItem("hk.theme") || "dark"; } catch (e) {}
+  var dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", t);
+  document.write('<meta name="apple-mobile-web-app-status-bar-style" content="' + (dark ? "black-translucent" : "default") + '">' +
+                 '<meta name="theme-color" content="' + (dark ? "#0F1218" : "#F4F5F8") + '">');
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -27,7 +35,13 @@
   --font-head: "Zen Kaku Gothic New", "Noto Sans JP", "Hiragino Sans", system-ui, sans-serif;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) { :root {
+:root[data-theme="dark"] {
+  --bg: #0F1218; --surface: #181C25; --fg: #E8EBF2; --muted: #98A0B1; --line: #2A303C;
+  --accent: #8C9CFF; --accent-soft: #232A4D; --claude: #43C7B7; --claude-soft: #12302D;
+  --hi: #FF7E72; --hi-soft: #3A1F1D; --mid: #E9B44C; --mid-soft: #362B14; --lo: #A0A9BB; --lo-soft: #252A34;
+  --scrim: rgba(0, 0, 0, .6);
+  color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] {
   --bg: #0F1218; --surface: #181C25; --fg: #E8EBF2; --muted: #98A0B1; --line: #2A303C;
   --accent: #8C9CFF; --accent-soft: #232A4D; --claude: #43C7B7; --claude-soft: #12302D;
   --hi: #FF7E72; --hi-soft: #3A1F1D; --mid: #E9B44C; --mid-soft: #362B14; --lo: #A0A9BB; --lo-soft: #252A34;
@@ -134,6 +148,9 @@ h1 { font-family: var(--font-head); font-size: 26px; margin: 0; letter-spacing: 
 .inline { display: flex; gap: 8px; }
 .inline .field { flex: 1; }
 .inline .btn { flex: none; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.seg .btn { font-size: 13px; padding: 9px 4px; }
+.seg .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 700; }
 
 /* Edit sheet */
 .sheet-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; display: flex; align-items: flex-end; justify-content: center; }
@@ -193,7 +210,7 @@ h1 { font-family: var(--font-head); font-size: 26px; margin: 0; letter-spacing: 
 "use strict";
 const PRI = ["高", "中", "低"];
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
-const LS = { api: "hk.api", token: "hk.token", cache: "hk.cache", filter: "hk.filter" };
+const LS = { api: "hk.api", token: "hk.token", cache: "hk.cache", filter: "hk.filter", theme: "hk.theme" };
 
 /* ---------- storage (always guarded) ---------- */
 const store = {
@@ -296,7 +313,7 @@ const ICONS = {
 
 function renderHeader() {
   const t = startOfToday();
-  const titles = { tasks: "タスク", inbox: "Claudeの提案", done: "完了済み", settings: "設定" };
+  const titles = { tasks: "MyTask", inbox: "Claudeの提案", done: "完了済み", settings: "設定" };
   let sync = "";
   if (state.syncing) sync = `<span class="sync">同期中…</span>`;
   else if (state.syncError) sync = `<span class="sync err">未同期</span>`;
@@ -393,6 +410,11 @@ function renderSettings() {
       </div>
       <button class="btn primary" type="submit" id="cfg-save">保存して接続テスト</button>
     </form>`;
+  const theme = store.get(LS.theme) || "dark";
+  html += `<div class="panel"><h2>表示</h2>
+      <div class="seg" role="group" aria-label="画面の色">${[["dark", "ダーク"], ["light", "ライト"], ["auto", "端末に合わせる"]]
+        .map(([v, l]) => `<button class="btn" data-act="theme" data-theme-value="${v}" aria-pressed="${theme === v}">${l}</button>`).join("")}</div>
+      <p>上部の時計などの表示まで切り替わらないときは、アプリを閉じて開き直してください。</p></div>`;
   if (configured()) {
     html += `<div class="panel"><h2>プロジェクト</h2>
       <div>${state.projects.map((p) => `<div class="proj-row"><span>${esc(p)}</span><button class="btn danger" data-act="del-project" data-name="${esc(p)}">削除</button></div>`).join("")}</div>
@@ -491,6 +513,13 @@ document.addEventListener("click", (e) => {
   const act = e.target.closest("[data-act]"); if (!act) return;
   const a = act.dataset.act;
   if (a === "refresh") { refresh(); return; }
+  if (a === "theme") {
+    const v = act.dataset.themeValue;
+    store.set(LS.theme, v); document.documentElement.setAttribute("data-theme", v);
+    const dark = v === "dark" || (v === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0F1218" : "#F4F5F8");
+    render(); return;
+  }
   if (a === "del-project") {
     if (!act.classList.contains("armed")) { act.classList.add("armed"); act.textContent = "本当に削除"; return; }
     api("deleteProject", { name: act.dataset.name }).then((list) => { state.projects = list; saveCache(); render(); toast("削除しました"); }).catch((err) => toast(err.message));
